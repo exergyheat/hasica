@@ -14,6 +14,8 @@ from homeassistant.components.sensor import (
 )
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import (
+    EntityCategory,
+    PERCENTAGE,
     UnitOfElectricPotential,
     UnitOfFrequency,
     UnitOfPower,
@@ -145,6 +147,52 @@ MINER_SENSORS: tuple[MinerSensorEntityDescription, ...] = (
         value_fn=lambda d: _primary_pool_url(d),
         available_fn=lambda d: _primary_pool_url(d) is not None,
     ),
+    MinerSensorEntityDescription(
+        key="pool_user",
+        name="Pool Worker User",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda d: _primary_pool_user(d),
+        available_fn=lambda d: _primary_pool_user(d) is not None,
+    ),
+    MinerSensorEntityDescription(
+        key="hostname",
+        name="Hostname",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda d: d.hostname,
+        available_fn=lambda d: d.hostname is not None,
+    ),
+    MinerSensorEntityDescription(
+        key="serial_number",
+        name="Serial Number",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda d: d.serial_number,
+        available_fn=lambda d: d.serial_number is not None,
+    ),
+    MinerSensorEntityDescription(
+        key="api_version",
+        name="API Version",
+        entity_category=EntityCategory.DIAGNOSTIC,
+        value_fn=lambda d: d.api_version,
+        available_fn=lambda d: d.api_version is not None,
+    ),
+    MinerSensorEntityDescription(
+        key="outlet_fluid_temperature",
+        name="Outlet Fluid Temperature",
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        device_class=SensorDeviceClass.TEMPERATURE,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        value_fn=lambda d: d.outlet_fluid_temperature,
+        available_fn=lambda d: d.outlet_fluid_temperature is not None,
+    ),
+    MinerSensorEntityDescription(
+        key="tuning_percent",
+        name="Tuning Percent",
+        native_unit_of_measurement=PERCENTAGE,
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda d: d.tuning_percent,
+        available_fn=lambda d: d.tuning_percent is not None,
+    ),
 )
 
 
@@ -174,6 +222,11 @@ def _primary_pool_rejected(data: MinerData) -> int | None:
 def _primary_pool_url(data: MinerData) -> str | None:
     pool = _primary_pool(data)
     return str(pool.url) if pool and pool.url is not None else None
+
+
+def _primary_pool_user(data: MinerData) -> str | None:
+    pool = _primary_pool(data)
+    return pool.user if pool else None
 
 
 # ── Per-board sensor factories ──────────────────────────────────────────────

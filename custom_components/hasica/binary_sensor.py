@@ -40,7 +40,22 @@ BINARY_SENSORS: tuple[MinerBinarySensorDescription, ...] = (
         value_fn=lambda d: d.light_flashing,
         available_fn=lambda d: d.light_flashing is not None,
     ),
+    MinerBinarySensorDescription(
+        key="pool_connected",
+        name="Pool Connected",
+        device_class=BinarySensorDeviceClass.CONNECTIVITY,
+        value_fn=lambda d: _any_pool_alive(d),
+        available_fn=lambda d: _any_pool_alive(d) is not None,
+    ),
 )
+
+
+def _any_pool_alive(data: MinerData) -> bool | None:
+    """True if any configured pool (primary or failover) is alive."""
+    pools = [pool for group in data.pools for pool in group.pools]
+    if not pools:
+        return None
+    return any(pool.alive for pool in pools)
 
 
 class MinerBinarySensorEntity(MinerEntity, BinarySensorEntity):
