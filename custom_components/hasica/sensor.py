@@ -173,7 +173,7 @@ def _primary_pool_rejected(data: MinerData) -> int | None:
 
 def _primary_pool_url(data: MinerData) -> str | None:
     pool = _primary_pool(data)
-    return pool.url if pool else None
+    return str(pool.url) if pool and pool.url is not None else None
 
 
 # ── Per-board sensor factories ──────────────────────────────────────────────
@@ -214,31 +214,31 @@ def _board_sensors(board: BoardData) -> list[MinerSensorEntityDescription]:
             ),
         ),
         MinerSensorEntityDescription(
-            key=f"board_{n}_intake_temperature",
-            name=f"Board {n} Intake Temperature",
+            key=f"board_{n}_inlet_chip_temperature",
+            name=f"Board {n} Inlet Chip Temperature",
             native_unit_of_measurement=UnitOfTemperature.CELSIUS,
             device_class=SensorDeviceClass.TEMPERATURE,
             state_class=SensorStateClass.MEASUREMENT,
             suggested_display_precision=1,
             value_fn=lambda d, _n=n: _board_value(
-                d, _n, lambda b: b.intake_temperature
+                d, _n, lambda b: b.inlet_chip_temperature
             ),
             available_fn=lambda d, _n=n: (
-                _board_value(d, _n, lambda b: b.intake_temperature) is not None
+                _board_value(d, _n, lambda b: b.inlet_chip_temperature) is not None
             ),
         ),
         MinerSensorEntityDescription(
-            key=f"board_{n}_outlet_temperature",
-            name=f"Board {n} Outlet Temperature",
+            key=f"board_{n}_outlet_chip_temperature",
+            name=f"Board {n} Outlet Chip Temperature",
             native_unit_of_measurement=UnitOfTemperature.CELSIUS,
             device_class=SensorDeviceClass.TEMPERATURE,
             state_class=SensorStateClass.MEASUREMENT,
             suggested_display_precision=1,
             value_fn=lambda d, _n=n: _board_value(
-                d, _n, lambda b: b.outlet_temperature
+                d, _n, lambda b: b.outlet_chip_temperature
             ),
             available_fn=lambda d, _n=n: (
-                _board_value(d, _n, lambda b: b.outlet_temperature) is not None
+                _board_value(d, _n, lambda b: b.outlet_chip_temperature) is not None
             ),
         ),
         MinerSensorEntityDescription(
