@@ -44,28 +44,18 @@ BINARY_SENSORS: tuple[MinerBinarySensorDescription, ...] = (
         key="pool_connected",
         name="Pool Connected",
         device_class=BinarySensorDeviceClass.CONNECTIVITY,
-        value_fn=lambda d: _primary_pool_alive(d),
-        available_fn=lambda d: _primary_pool_alive(d) is not None,
+        value_fn=lambda d: _any_pool_alive(d),
+        available_fn=lambda d: _any_pool_alive(d) is not None,
     ),
 )
 
 
-def _primary_pool(data: MinerData):
-    """Return the first active pool across all pool groups, or the very first pool."""
-    for group in data.pools:
-        for pool in group.pools:
-            if pool.active:
-                return pool
-    # Fall back to first pool if none are marked active
-    for group in data.pools:
-        if group.pools:
-            return group.pools[0]
-    return None
-
-
-def _primary_pool_alive(data: MinerData) -> bool | None:
-    pool = _primary_pool(data)
-    return pool.alive if pool else None
+def _any_pool_alive(data: MinerData) -> bool | None:
+    """True if any configured pool (primary or failover) is alive."""
+    pools = [pool for group in data.pools for pool in group.pools]
+    if not pools:
+        return None
+    return any(pool.alive for pool in pools)
 
 
 class MinerBinarySensorEntity(MinerEntity, BinarySensorEntity):
