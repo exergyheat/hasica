@@ -41,6 +41,15 @@
           "username": "Username (optional)",
           "password": "Password (optional)"
         }
+      },
+      "reconfigure": {
+        "title": "Update ASIC Miner",
+        "description": "Update the IP address or credentials for this miner.",
+        "data": {
+          "host": "IP Address",
+          "username": "Username (optional)",
+          "password": "Password (optional)"
+        }
       }
     },
     "error": {
@@ -50,7 +59,8 @@
       "unknown": "Unexpected error. Check the Home Assistant logs."
     },
     "abort": {
-      "already_configured": "This miner is already configured."
+      "already_configured": "This miner is already configured.",
+      "reconfigure_successful": "The miner was updated successfully."
     }
   }
 }
