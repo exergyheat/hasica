@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from homeassistant.components.button import ButtonEntity
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
@@ -26,6 +27,21 @@ class RestartButton(MinerEntity, ButtonEntity):
         await self.coordinator.miner.restart()
 
 
+class FactoryResetButton(MinerEntity, ButtonEntity):
+    """Factory reset the miner. Destructive — wipes miner configuration."""
+
+    _attr_name = "Factory Reset"
+    _attr_icon = "mdi:restore-alert"
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, coordinator: MinerCoordinator) -> None:
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{self._device_unique_id}_factory_reset"
+
+    async def async_press(self) -> None:
+        await self.coordinator.miner.factory_reset()
+
+
 async def async_setup_entry(
     hass: HomeAssistant,
     entry: ConfigEntry,
@@ -37,5 +53,8 @@ async def async_setup_entry(
 
     if coordinator.miner.supports_restart:
         entities.append(RestartButton(coordinator))
+
+    if coordinator.miner.supports_factory_reset:
+        entities.append(FactoryResetButton(coordinator))
 
     async_add_entities(entities)
