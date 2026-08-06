@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from homeassistant.components.binary_sensor import (
     BinarySensorDeviceClass,
@@ -16,6 +17,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from pyasic_rs.data import MinerData
 
+from ._pool_utils import any_pool_alive, get_pool, iter_pools
 from .const import DOMAIN
 from .coordinator import MinerCoordinator
 from .entity import MinerEntity
@@ -44,18 +46,41 @@ BINARY_SENSORS: tuple[MinerBinarySensorDescription, ...] = (
         key="pool_connected",
         name="Pool Connected",
         device_class=BinarySensorDeviceClass.CONNECTIVITY,
-        value_fn=lambda d: _any_pool_alive(d),
-        available_fn=lambda d: _any_pool_alive(d) is not None,
+        value_fn=lambda d: any_pool_alive(d),
+        available_fn=lambda d: any_pool_alive(d) is not None,
     ),
 )
 
 
-def _any_pool_alive(data: MinerData) -> bool | None:
-    """True if any configured pool (primary or failover) is alive."""
-    pools = [pool for group in data.pools for pool in group.pools]
-    if not pools:
-        return None
-    return any(pool.alive for pool in pools)
+# ── Per-pool binary sensor factories ────────────────────────────────────────
+
+
+def _pool_binary_sensors(
+    group_idx: int, pool_idx: int
+) -> list[MinerBinarySensorDescription]:
+    g, p = group_idx, pool_idx
+    return [
+        MinerBinarySensorDescription(
+            key=f"pool_{g}_{p}_active",
+            name=f"Pool {g}.{p} Active",
+            value_fn=lambda d, _g=g, _p=p: _pool_flag(d, _g, _p, lambda pool: pool.active),
+            available_fn=lambda d, _g=g, _p=p: get_pool(d, _g, _p) is not None,
+        ),
+        MinerBinarySensorDescription(
+            key=f"pool_{g}_{p}_alive",
+            name=f"Pool {g}.{p} Alive",
+            device_class=BinarySensorDeviceClass.CONNECTIVITY,
+            value_fn=lambda d, _g=g, _p=p: _pool_flag(d, _g, _p, lambda pool: pool.alive),
+            available_fn=lambda d, _g=g, _p=p: get_pool(d, _g, _p) is not None,
+        ),
+    ]
+
+
+def _pool_flag(
+    data: MinerData, group_idx: int, pool_idx: int, getter: Callable[[Any], bool | None]
+) -> bool | None:
+    pool = get_pool(data, group_idx, pool_idx)
+    return getter(pool) if pool is not None else None
 
 
 class MinerBinarySensorEntity(MinerEntity, BinarySensorEntity):
@@ -89,6 +114,14 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator: MinerCoordinator = hass.data[DOMAIN][entry.entry_id]
+    data = coordinator.data
+
+    descriptions: list[MinerBinarySensorDescription] = list(BINARY_SENSORS)
+
+    # Add per-pool binary sensors for each configured pool
+    for group_idx, pool_idx, _pool in iter_pools(data):
+        descriptions.extend(_pool_binary_sensors(group_idx, pool_idx))
+
     async_add_entities(
-        MinerBinarySensorEntity(coordinator, desc) for desc in BINARY_SENSORS
+        MinerBinarySensorEntity(coordinator, desc) for desc in descriptions
     )
