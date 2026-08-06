@@ -27,6 +27,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from pyasic_rs.data import BoardData, MinerData, HashRateUnit
 
+from ._pool_utils import get_pool, iter_pools, primary_pool
 from .const import DOMAIN
 from .coordinator import MinerCoordinator
 from .entity import MinerEntity
@@ -196,37 +197,77 @@ MINER_SENSORS: tuple[MinerSensorEntityDescription, ...] = (
 )
 
 
-def _primary_pool(data: MinerData):
-    """Return the first active pool across all pool groups, or the very first pool."""
-    for group in data.pools:
-        for pool in group.pools:
-            if pool.active:
-                return pool
-    # Fall back to first pool if none are marked active
-    for group in data.pools:
-        if group.pools:
-            return group.pools[0]
-    return None
-
-
 def _primary_pool_accepted(data: MinerData) -> int | None:
-    pool = _primary_pool(data)
+    pool = primary_pool(data)
     return pool.accepted_shares if pool else None
 
 
 def _primary_pool_rejected(data: MinerData) -> int | None:
-    pool = _primary_pool(data)
+    pool = primary_pool(data)
     return pool.rejected_shares if pool else None
 
 
 def _primary_pool_url(data: MinerData) -> str | None:
-    pool = _primary_pool(data)
+    pool = primary_pool(data)
     return str(pool.url) if pool and pool.url is not None else None
 
 
 def _primary_pool_user(data: MinerData) -> str | None:
-    pool = _primary_pool(data)
+    pool = primary_pool(data)
     return pool.user if pool else None
+
+
+# ── Per-pool sensor factories ───────────────────────────────────────────────
+
+
+def _pool_sensors(group_idx: int, pool_idx: int) -> list[MinerSensorEntityDescription]:
+    g, p = group_idx, pool_idx
+    return [
+        MinerSensorEntityDescription(
+            key=f"pool_{g}_{p}_url",
+            name=f"Pool {g}.{p} URL",
+            entity_category=EntityCategory.DIAGNOSTIC,
+            value_fn=lambda d, _g=g, _p=p: _pool_url(d, _g, _p),
+            available_fn=lambda d, _g=g, _p=p: get_pool(d, _g, _p) is not None,
+        ),
+        MinerSensorEntityDescription(
+            key=f"pool_{g}_{p}_user",
+            name=f"Pool {g}.{p} User",
+            entity_category=EntityCategory.DIAGNOSTIC,
+            value_fn=lambda d, _g=g, _p=p: _pool_field(d, _g, _p, lambda pool: pool.user),
+            available_fn=lambda d, _g=g, _p=p: get_pool(d, _g, _p) is not None,
+        ),
+        MinerSensorEntityDescription(
+            key=f"pool_{g}_{p}_accepted_shares",
+            name=f"Pool {g}.{p} Accepted Shares",
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            value_fn=lambda d, _g=g, _p=p: _pool_field(
+                d, _g, _p, lambda pool: pool.accepted_shares
+            ),
+            available_fn=lambda d, _g=g, _p=p: get_pool(d, _g, _p) is not None,
+        ),
+        MinerSensorEntityDescription(
+            key=f"pool_{g}_{p}_rejected_shares",
+            name=f"Pool {g}.{p} Rejected Shares",
+            state_class=SensorStateClass.TOTAL_INCREASING,
+            value_fn=lambda d, _g=g, _p=p: _pool_field(
+                d, _g, _p, lambda pool: pool.rejected_shares
+            ),
+            available_fn=lambda d, _g=g, _p=p: get_pool(d, _g, _p) is not None,
+        ),
+    ]
+
+
+def _pool_field(
+    data: MinerData, group_idx: int, pool_idx: int, getter: Callable[[Any], Any]
+) -> Any:
+    pool = get_pool(data, group_idx, pool_idx)
+    return getter(pool) if pool is not None else None
+
+
+def _pool_url(data: MinerData, group_idx: int, pool_idx: int) -> str | None:
+    pool = get_pool(data, group_idx, pool_idx)
+    return str(pool.url) if pool and pool.url is not None else None
 
 
 # ── Per-board sensor factories ──────────────────────────────────────────────
@@ -416,5 +457,9 @@ async def async_setup_entry(
     # Add PSU fan sensors
     for fan in data.psu_fans:
         descriptions.append(_fan_sensor(fan.position, psu=True))
+
+    # Add per-pool sensors for each configured pool
+    for group_idx, pool_idx, _pool in iter_pools(data):
+        descriptions.extend(_pool_sensors(group_idx, pool_idx))
 
     async_add_entities(MinerSensorEntity(coordinator, desc) for desc in descriptions)
