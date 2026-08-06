@@ -14,6 +14,7 @@ from homeassistant.data_entry_flow import FlowResult
 
 from pyasic_rs import MinerFactory
 
+from ._device_utils import unique_id_for_data
 from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
@@ -54,7 +55,7 @@ async def _default_subnet(hass) -> str:
 
 
 async def _connect_and_title(ip: str, username: str = "", password: str = "") -> tuple:
-    """Connect to a miner and return (miner, title). Raises ConnectionError on failure."""
+    """Connect to a miner and return (miner, data, title). Raises ConnectionError on failure."""
     factory = MinerFactory()
     miner = await factory.get_miner(ip)
     if miner is None:
@@ -63,13 +64,13 @@ async def _connect_and_title(ip: str, username: str = "", password: str = "") ->
         miner.set_auth(username, password)
     data = await miner.get_data()
     title = f"{data.device_info.make} {data.device_info.model} ({ip})"
-    return miner, title
+    return miner, data, title
 
 
 class AsicMinerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     """Handle a config flow for ASIC Miner."""
 
-    VERSION = 1
+    VERSION = 2
 
     def __init__(self) -> None:
         self._subnet: str = ""
@@ -96,13 +97,13 @@ class AsicMinerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             username = user_input.get(CONF_USERNAME) or ""
             password = user_input.get(CONF_PASSWORD) or ""
             try:
-                _, title = await _connect_and_title(ip, username, password)
+                _, miner_data, title = await _connect_and_title(ip, username, password)
             except ConnectionError:
                 errors["base"] = "cannot_connect"
             except Exception:  # noqa: BLE001
                 errors["base"] = "unknown"
             else:
-                await self.async_set_unique_id(ip)
+                await self.async_set_unique_id(unique_id_for_data(miner_data, ip))
                 self._abort_if_unique_id_configured()
                 data = {CONF_HOST: ip}
                 if username:
@@ -192,7 +193,7 @@ class AsicMinerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             username = user_input.get(CONF_USERNAME) or ""
             password = user_input.get(CONF_PASSWORD) or ""
             try:
-                _, title = await _connect_and_title(
+                _, miner_data, title = await _connect_and_title(
                     self._selected_ip, username, password
                 )
             except ConnectionError:
@@ -200,7 +201,9 @@ class AsicMinerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             except Exception:  # noqa: BLE001
                 errors["base"] = "unknown"
             else:
-                await self.async_set_unique_id(self._selected_ip)
+                await self.async_set_unique_id(
+                    unique_id_for_data(miner_data, self._selected_ip)
+                )
                 self._abort_if_unique_id_configured()
                 data = {CONF_HOST: self._selected_ip}
                 if username:
@@ -213,5 +216,49 @@ class AsicMinerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
             step_id="credentials",
             data_schema=STEP_CREDENTIALS_SCHEMA,
             description_placeholders={"host": self._selected_ip},
+            errors=errors,
+        )
+
+    # ── Reconfigure: change IP or credentials on an existing entry ─────────
+
+    async def async_step_reconfigure(self, user_input=None) -> FlowResult:
+        errors: dict[str, str] = {}
+        entry = self._get_reconfigure_entry()
+
+        if user_input is not None:
+            ip = user_input[CONF_HOST]
+            username = user_input.get(CONF_USERNAME) or ""
+            password = user_input.get(CONF_PASSWORD) or ""
+            try:
+                _, _, title = await _connect_and_title(ip, username, password)
+            except ConnectionError:
+                errors["base"] = "cannot_connect"
+            except Exception:  # noqa: BLE001
+                errors["base"] = "unknown"
+            else:
+                data = {CONF_HOST: ip}
+                if username:
+                    data[CONF_USERNAME] = username
+                if password:
+                    data[CONF_PASSWORD] = password
+                return self.async_update_reload_and_abort(
+                    entry, title=title, data=data
+                )
+
+        return self.async_show_form(
+            step_id="reconfigure",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_HOST, default=entry.data.get(CONF_HOST, "")
+                    ): str,
+                    vol.Optional(
+                        CONF_USERNAME, default=entry.data.get(CONF_USERNAME, "")
+                    ): str,
+                    vol.Optional(
+                        CONF_PASSWORD, default=entry.data.get(CONF_PASSWORD, "")
+                    ): str,
+                }
+            ),
             errors=errors,
         )
