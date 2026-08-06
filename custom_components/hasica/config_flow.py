@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import ipaddress
+import logging
 
 import voluptuous as vol
 from homeassistant import config_entries
@@ -14,6 +15,8 @@ from homeassistant.data_entry_flow import FlowResult
 from pyasic_rs import MinerFactory
 
 from .const import DOMAIN
+
+_LOGGER = logging.getLogger(__name__)
 
 CONF_SUBNET = "subnet"
 CONF_SELECTED_MINER = "selected_miner"
@@ -72,6 +75,7 @@ class AsicMinerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         self._subnet: str = ""
         self._discovered: dict[str, str] = {}  # ip -> "Make Model (ip)"
         self._scan_task: asyncio.Task | None = None
+        self._scan_error: bool = False
         self._selected_ip: str = ""
 
     # ── Entry point: menu ─────────────────────────────────────────────────
@@ -145,6 +149,7 @@ class AsicMinerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def _do_scan(self, subnet: str) -> None:
         """Populate self._discovered by scanning the subnet."""
         self._discovered = {}
+        self._scan_error = False
         try:
             factory = MinerFactory.from_subnet(subnet)
             async for ip, miner in factory.scan_stream_with_ip():
@@ -152,7 +157,8 @@ class AsicMinerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     label = f"{miner.make} {miner.model} ({ip})"
                     self._discovered[str(ip)] = label
         except Exception:  # noqa: BLE001
-            pass
+            _LOGGER.exception("Error scanning subnet %s for miners", subnet)
+            self._scan_error = True
 
     # ── Scan path: pick miner ─────────────────────────────────────────────
 
@@ -163,7 +169,7 @@ class AsicMinerConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 data_schema=vol.Schema(
                     {vol.Required(CONF_SUBNET, default=self._subnet): str}
                 ),
-                errors={"base": "no_miners_found"},
+                errors={"base": "scan_failed" if self._scan_error else "no_miners_found"},
             )
 
         if user_input is not None:

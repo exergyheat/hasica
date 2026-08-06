@@ -46,6 +46,7 @@
     "error": {
       "cannot_connect": "Failed to connect. Check the IP address and that the miner is online.",
       "no_miners_found": "No miners were found on that subnet. Try a different range.",
+      "scan_failed": "Something went wrong while scanning the network. Check the Home Assistant logs for details.",
       "unknown": "Unexpected error. Check the Home Assistant logs."
     },
     "abort": {
